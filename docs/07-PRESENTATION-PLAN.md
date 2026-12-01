@@ -2,7 +2,7 @@
 
 ITEC 85 · Cavite State University · 2 December 2026
 
-[Open the six-slide PowerPoint](SDMS-Presentation.pptx). Budget **15 minutes plus Q&A**. Use PowerPoint Presenter View for the speaking notes. Keep the projector on the browser after slide 6.
+[Open the six-slide PowerPoint](SDMS-Presentation.pptx) or [print the presenter guide (PDF)](../output/pdf/SDMS-Presenter-Guide.pdf). Budget **15 minutes plus Q&A**. Use PowerPoint Presenter View for the speaking notes. Keep the projector on the browser after slide 6.
 
 ## The story
 
@@ -28,6 +28,144 @@ A campus office has prepared a lab schedule. A staff member can file it, an admi
 | 9:00–12:00 | **Viewer · Edcel.** Search the exact title in the Institutional Document Directory with the other filters cleared. Pause. Elijah briefly takes the screen, refreshes Approval Queue, finds that title, selects **Approve** and confirms. Edcel reruns the identical search, opens the entry and downloads it. | First search has no matching memo. The second shows **Approved**. Open the downloaded file or show its original filename in the browser’s download list. | “I can read the schedule now. Could I also open the page that approved it?” |
 | 12:00–13:30 | **Hacker character · Denise.** Stay in the viewer’s signed-in browser. Open the saved link to the demo administrator’s Approval Queue. | The server returns **403 Forbidden**. Holding a valid account and the exact page link still leaves the review queue restricted to admins. | “The server refused my request. Dyna, could the administrator see what just happened?” |
 | 13:30–15:00 | **Evidence and close · Dyna, Elijah and Kim.** Elijah opens the admin logs while Dyna narrates. Under **System Activity Logs**, show the recent upload, approval, download and page denial. Switch to **Document Access & Gate Logs** and identify the viewer’s granted download. | The actor and time distinguish the admin approval from the viewer’s download and denied admin-page request. The page denial belongs in System Activity Logs. The document download appears in both views. | Kim closes while the evidence is visible. “The staff member submitted the memo. The administrator released it. The viewer could read it, and we can show who tried to go further.” Invite questions. |
+
+## Security features explained
+
+### Identity and accounts
+
+#### Password hashing (SR-1)
+
+On account creation or password reset, PHP hashes the password with `PASSWORD_DEFAULT`. At sign-in, `password_verify()` checks the submitted password against that hash.
+
+**Where in the project** · `public/admin/users.php` (create and reset), `app/lib/auth.php` (attempt_login).
+
+**Presenter line** · “The database holds a salted hash. If someone reads an account record, recovering the password still requires guessing it.”
+
+#### Authentication and login throttling (SR-2)
+
+SDMS checks the credentials and account status before starting a signed-in session. Five failed attempts for one username within 15 minutes cause further attempts for that username to be throttled while the count stays at five or more.
+
+**Where in the project** · `app/lib/auth.php` (attempt_login, require_login), `public/login.php`.
+
+**Presenter line** · “A guest who opens the document directory is sent to sign in. Repeated guesses against one account get slowed down.”
+
+#### Session and cookie protection (SR-7)
+
+Sign-in rotates the session ID. HttpOnly limits script access to the cookie and SameSite=Lax restricts its use on cross-site requests. Logout clears the session. The sample idle limit is 30 minutes, and the Secure cookie flag is configurable for HTTPS.
+
+**Where in the project** · `app/bootstrap.php` (cookie settings and idle check), `app/lib/auth.php` (attempt_login, do_logout), `app/config/config.sample.php`.
+
+**Presenter line** · “A session ID from before login cannot carry the new login forward. An idle session eventually sends the user back to sign in.”
+
+#### Account deactivation (SR-9)
+
+Admins can change an account’s status. Sign-in checks that status, and the current-user lookup requires an active account on subsequent protected requests.
+
+**Where in the project** · `public/admin/users.php` (toggle_status), `app/lib/auth.php` (current_user, attempt_login).
+
+**Presenter line** · “If a staff member leaves, the administrator can revoke access even while that person still has a browser window open.”
+
+### Who may open the memo?
+
+#### Role-based access control (SR-3)
+
+The approval page asks the server to allow only admins. The shared role check records a denial and returns HTTP 403 when the signed-in user lacks that role.
+
+**Where in the project** · `app/lib/rbac.php` (require_role), `public/admin/approvals.php`.
+
+**Presenter line** · “Denise is already signed in. A forwarded review-queue link gives her the address, but her viewer role still cannot approve anything.”
+
+#### Approval and document ownership (SR-3 / SR-4)
+
+The selected category determines whether a new upload starts pending or approved. The directory filters by owner and status. Detail and download checks enforce the document policy separately. A staff owner can read rejection feedback, but only an admin can download a rejected file.
+
+**Where in the project** · `public/documents/upload.php`, `public/documents/index.php`, `app/lib/rbac.php` (can_access_document, can_download_document).
+
+**Presenter line** · “Watch Edcel search twice. He keeps the same account. Approval changes who may read this particular memo.”
+
+#### Private file storage and gated downloads (SR-4)
+
+Uploads receive random server filenames under `storage/uploads`, outside `public`. The download endpoint looks up the document, verifies the user’s access and serves the original filename. An Apache rule also denies direct access to the storage folder when enabled.
+
+**Where in the project** · `public/documents/upload.php`, `public/documents/download.php`, `storage/uploads/.htaccess`.
+
+**Presenter line** · “Even someone who knows the memo’s title still needs permission for the server to send its contents.”
+
+#### Private error details (SR-4 / SR-6)
+
+The application disables public PHP error output. Its exception handler writes diagnostic details to a server log and sends a generic error page to the browser.
+
+**Where in the project** · `app/bootstrap.php` (set_exception_handler).
+
+**Presenter line** · “If a database request fails unexpectedly, the team can investigate the error without showing the visitor a stack trace.”
+
+### Forms, searches and uploads
+
+#### SQL injection prevention (SR-5)
+
+PDO sends user values as bound parameters. In directory searches, the application also selects the sort order from a fixed map of permitted SQL expressions.
+
+**Where in the project** · `app/lib/db.php` (native prepares), `app/lib/auth.php` (login query), `public/documents/index.php` (search and sortMap).
+
+**Presenter line** · “The database treats the search term as a value. It cannot rewrite the query that decides which records Edcel sees.”
+
+#### Cross-site request forgery (CSRF) protection (SR-6)
+
+Forms carry a random token tied to the session. Before changing a record, the handler compares the submitted token with the session token. A missing or invalid token produces a logged 403.
+
+**Where in the project** · `app/lib/csrf.php` (csrf_field, csrf_check), `public/admin/approvals.php`.
+
+**Presenter line** · “The admin’s browser may already be signed in. The approval form must also supply the matching token before SDMS changes the memo’s status.”
+
+#### HTML output escaping (SR-6)
+
+The `e()` helper uses `htmlspecialchars()` when placing user text into HTML. The document details page applies it to the title, description, original filename and review remarks.
+
+**Where in the project** · `app/lib/helpers.php` (e), `public/documents/view.php`.
+
+**Presenter line** · “A staff member’s title appears as text. Special characters in it cannot turn that title into HTML the viewer’s browser runs.”
+
+#### Server-side upload validation (SR-6)
+
+The server checks for an upload error, an empty file, the configured size limit, an allowed extension and a compatible detected MIME type. The sample limit is 10 MB. The upload handler also validates the selected category.
+
+**Where in the project** · `app/lib/validate.php` (validate_upload, ALLOWED_UPLOADS), `public/documents/upload.php`, `app/config/config.sample.php`.
+
+**Presenter line** · “Choosing a file in the browser is only the first step. The server checks what arrived before accepting it. These checks cover file format and size.”
+
+### Integrity and accountability
+
+#### File integrity with SHA-256 (SR-10)
+
+SDMS records a checksum at upload and recalculates it before streaming a download. A mismatch blocks delivery and records a CHECKSUM_MISMATCH event.
+
+**Where in the project** · `public/documents/upload.php` (hash_file), `public/documents/download.php` (comparison before readfile).
+
+**Presenter line** · “Approval answers who may download. The checksum answers a different question: do these bytes still match what we received?”
+
+#### Consistent document records (SR-10)
+
+The upload handler wraps the database insert in a transaction, moves the file before commit and rolls back on failure. Foreign keys connect documents to real categories, uploaders and reviewers.
+
+**Where in the project** · `public/documents/upload.php` (beginTransaction, commit, rollBack), `database/schema.sql` (documents foreign keys).
+
+**Presenter line** · “If the file move fails during upload, the database can roll back the new entry. Staff should not see a successful upload for a missing file.”
+
+#### Soft deletion and ownership checks (SR-10)
+
+The delete handler verifies the form token and requires the owner or an admin. It marks the record deleted and records the time. The document policy then restricts deleted items to admins.
+
+**Where in the project** · `public/documents/delete.php`, `app/lib/rbac.php` (can_access_document).
+
+**Presenter line** · “Removing a memo takes it out of normal circulation while preserving its record for an administrator.”
+
+#### Audit and document access logs (SR-8)
+
+The system activity log records events such as approval and a denied admin-page request. A second log records document views and downloads with a granted or denied result. Admins can filter and read both in the log viewer.
+
+**Where in the project** · `app/lib/logger.php` (log_activity, log_access), `public/admin/logs.php`, `public/documents/download.php`.
+
+**Presenter line** · “The activity log tells us who approved the memo and who tried the review queue. The document access log shows whether Edcel’s download was allowed.”
 
 ## Prepare the demo laptop
 
