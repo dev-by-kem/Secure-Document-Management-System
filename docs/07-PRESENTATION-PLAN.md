@@ -16,7 +16,7 @@ A campus office has prepared a lab schedule. A staff member can file it, an admi
 | 0:40–1:20 | 2. Who should see a draft lab schedule? · Kim | A staff member needs to file a draft without releasing it to students. Approval changes who can read it. PHP applies the access rules, MySQL holds the record, and the file sits outside the public folder. |
 | 1:20–2:20 | 3. What each account can do · Sofia | Walk through account and category management, submission and review, then search and download. Mention the staff upload history and admin reports here so the live demo can stay with the memo. |
 | 2:20–3:40 | 4. How SDMS checks a request · Denise | “Signing in tells SDMS who I am. Trying to approve a document raises a second question. Does my role allow that?” Explain the session, role and form checks in those terms. |
-| 3:40–5:00 | 5. How SDMS protects the file · Dyna | Describe the download decision. The server checks access, computes SHA-256 from the stored bytes and compares it to the value saved at upload. A mismatch stops delivery. Show how the audit trail answers who acted. |
+| 3:40–5:00 | 5. How SDMS protects the file · Dyna | “Before Edcel can download the memo, we check two things. Is he allowed to have it? And does the file still match the one Mycah uploaded?” Point to the activity log when you explain who approved it. |
 | 5:00–5:30 | 6. Who can open the memo now? · Kim | “Watch Edcel’s account. He’ll search twice. Between those searches, Elijah will make exactly one decision.” Sofia switches the projector to the admin browser. |
 
 ## Part 2. Four live scenes
@@ -33,29 +33,29 @@ A campus office has prepared a lab schedule. A staff member can file it, an admi
 
 ### Identity and accounts
 
-#### Password hashing (SR-1)
+#### How we store passwords (SR-1)
 
-On account creation or password reset, PHP hashes the password with `PASSWORD_DEFAULT`. At sign-in, `password_verify()` checks the submitted password against that hash.
+When someone sets a password, SDMS saves a one-way calculation called a password hash. At sign-in it uses that saved value to check the password the person typed.
 
 **Where in the project** · `public/admin/users.php` (create and reset), `app/lib/auth.php` (attempt_login).
 
-**Presenter line** · “The database holds a salted hash. If someone reads an account record, recovering the password still requires guessing it.”
+**Presenter line** · “If someone reads the account table, they see a password hash. We can check whether a password is correct without keeping a readable copy.”
 
-#### Authentication and login throttling (SR-2)
+#### Sign-in and repeated password guesses (SR-2)
 
-SDMS checks the credentials and account status before starting a signed-in session. Five failed attempts for one username within 15 minutes cause further attempts for that username to be throttled while the count stays at five or more.
+The system checks the password and whether the account is active. It counts failed sign-ins for each username over the past 15 minutes. Once that count reaches five, it temporarily refuses further attempts for that username.
 
 **Where in the project** · `app/lib/auth.php` (attempt_login, require_login), `public/login.php`.
 
-**Presenter line** · “A guest who opens the document directory is sent to sign in. Repeated guesses against one account get slowed down.”
+**Presenter line** · “If someone keeps guessing Edcel’s password, the system makes them wait before they can try again.”
 
-#### Session and cookie protection (SR-7)
+#### Keeping a sign-in secure (SR-7)
 
-Sign-in rotates the session ID. HttpOnly limits script access to the cookie and SameSite=Lax restricts its use on cross-site requests. Logout clears the session. The sample idle limit is 30 minutes, and the Secure cookie flag is configurable for HTTPS.
+After a successful login, the browser gets a fresh sign-in ID. Cookie settings limit which requests carry it and prevent page scripts from reading it. Logout ends the session. The sample configuration also ends it after 30 minutes of inactivity.
 
 **Where in the project** · `app/bootstrap.php` (cookie settings and idle check), `app/lib/auth.php` (attempt_login, do_logout), `app/config/config.sample.php`.
 
-**Presenter line** · “A session ID from before login cannot carry the new login forward. An idle session eventually sends the user back to sign in.”
+**Presenter line** · “If I leave the demo laptop idle long enough, the next page asks me to sign in again. That limits how long someone can use my unattended account.”
 
 #### Account deactivation (SR-9)
 
@@ -67,13 +67,13 @@ Admins can change an account’s status. Sign-in checks that status, and the cur
 
 ### Who may open the memo?
 
-#### Role-based access control (SR-3)
+#### Permissions by role (SR-3)
 
-The approval page asks the server to allow only admins. The shared role check records a denial and returns HTTP 403 when the signed-in user lacks that role.
+The approval page checks the role of the person who opens it. If a viewer follows the link, the server refuses access and records the attempt.
 
 **Where in the project** · `app/lib/rbac.php` (require_role), `public/admin/approvals.php`.
 
-**Presenter line** · “Denise is already signed in. A forwarded review-queue link gives her the address, but her viewer role still cannot approve anything.”
+**Presenter line** · “Denise has the right link and a valid login. She still can’t approve the memo because only an administrator can do that.”
 
 #### Approval and document ownership (SR-3 / SR-4)
 
@@ -83,81 +83,81 @@ The selected category determines whether a new upload starts pending or approved
 
 **Presenter line** · “Watch Edcel search twice. He keeps the same account. Approval changes who may read this particular memo.”
 
-#### Private file storage and gated downloads (SR-4)
+#### Private file storage and download permissions (SR-4)
 
-Uploads receive random server filenames under `storage/uploads`, outside `public`. The download endpoint looks up the document, verifies the user’s access and serves the original filename. An Apache rule also denies direct access to the storage folder when enabled.
+SDMS saves uploads under random names in a folder outside the public website. When someone clicks Download, the server checks permission before sending the file with its original name.
 
 **Where in the project** · `public/documents/upload.php`, `public/documents/download.php`, `storage/uploads/.htaccess`.
 
-**Presenter line** · “Even someone who knows the memo’s title still needs permission for the server to send its contents.”
+**Presenter line** · “Edcel can have the exact download link while the memo is pending. The server still checks whether he’s allowed to receive the file.”
 
-#### Private error details (SR-4 / SR-6)
+#### Keeping error details private (SR-4 / SR-6)
 
-The application disables public PHP error output. Its exception handler writes diagnostic details to a server log and sends a generic error page to the browser.
+If an unexpected error occurs, the application saves the technical details in a server log and shows the visitor a short error message.
 
 **Where in the project** · `app/bootstrap.php` (set_exception_handler).
 
-**Presenter line** · “If a database request fails unexpectedly, the team can investigate the error without showing the visitor a stack trace.”
+**Presenter line** · “If the database fails, the visitor sees that something went wrong. Our team can look up the cause without exposing internal details on the page.”
 
 ### Forms, searches and uploads
 
-#### SQL injection prevention (SR-5)
+#### Keeping search text separate from database commands (SR-5)
 
-PDO sends user values as bound parameters. In directory searches, the application also selects the sort order from a fixed map of permitted SQL expressions.
+SDMS supplies the database instructions separately from the words someone types. The directory also offers a fixed set of sorting options.
 
-**Where in the project** · `app/lib/db.php` (native prepares), `app/lib/auth.php` (login query), `public/documents/index.php` (search and sortMap).
+**Where in the project** · `app/lib/db.php` (native prepares), `app/lib/auth.php` (login query), `public/documents/index.php` (search and sortMap). Technical term: SQL injection prevention.
 
-**Presenter line** · “The database treats the search term as a value. It cannot rewrite the query that decides which records Edcel sees.”
+**Presenter line** · “If I search for a memo, the database uses what I typed as the words to look for. Typing in the search box can’t change which documents I’m allowed to see.”
 
-#### Cross-site request forgery (CSRF) protection (SR-6)
+#### Protecting the approval form (SR-6)
 
-Forms carry a random token tied to the session. Before changing a record, the handler compares the submitted token with the session token. A missing or invalid token produces a logged 403.
+SDMS puts a hidden code on the approval form and ties it to the administrator’s sign-in. Before changing a record, it checks that code. If the code is missing or wrong, it refuses the change and records the attempt.
 
-**Where in the project** · `app/lib/csrf.php` (csrf_field, csrf_check), `public/admin/approvals.php`.
+**Where in the project** · `app/lib/csrf.php` (csrf_field, csrf_check), `public/admin/approvals.php`. Technical term: cross-site request forgery (CSRF).
 
-**Presenter line** · “The admin’s browser may already be signed in. The approval form must also supply the matching token before SDMS changes the memo’s status.”
+**Presenter line** · “Suppose Elijah is signed in and another website tries to submit an approval using his browser. Without the matching code from his SDMS form, the memo stays pending.”
 
-#### HTML output escaping (SR-6)
+#### Displaying document titles safely (SR-6)
 
-The `e()` helper uses `htmlspecialchars()` when placing user text into HTML. The document details page applies it to the title, description, original filename and review remarks.
+A browser uses angle brackets to recognize parts of a web page. When SDMS displays text supplied by a user, it writes those special characters in a form the browser shows literally.
 
-**Where in the project** · `app/lib/helpers.php` (e), `public/documents/view.php`.
+**Where in the project** · `app/lib/helpers.php` (`e()` calls `htmlspecialchars()`), `public/documents/view.php` (document title and other text).
 
-**Presenter line** · “A staff member’s title appears as text. Special characters in it cannot turn that title into HTML the viewer’s browser runs.”
+**Presenter line** · “If Mycah types <Draft> in the title, Edcel sees the word and both brackets exactly as she typed them. The browser treats the title as text, so it can’t change the page or run code.”
 
-#### Server-side upload validation (SR-6)
+#### Checking uploaded files (SR-6)
 
-The server checks for an upload error, an empty file, the configured size limit, an allowed extension and a compatible detected MIME type. The sample limit is 10 MB. The upload handler also validates the selected category.
+The server checks that a file arrived, contains data, fits the configured size limit and has an allowed filename ending that matches its detected type. It also checks the selected category. The sample limit is 10 MB.
 
 **Where in the project** · `app/lib/validate.php` (validate_upload, ALLOWED_UPLOADS), `public/documents/upload.php`, `app/config/config.sample.php`.
 
-**Presenter line** · “Choosing a file in the browser is only the first step. The server checks what arrived before accepting it. These checks cover file format and size.”
+**Presenter line** · “Calling a file a PDF doesn’t make it one. We check what actually arrived, along with its size, before we accept the upload.”
 
 ### Integrity and accountability
 
-#### File integrity with SHA-256 (SR-10)
+#### Checking whether a file has changed (SR-10)
 
-SDMS records a checksum at upload and recalculates it before streaming a download. A mismatch blocks delivery and records a CHECKSUM_MISMATCH event.
+At upload, SDMS calculates a digital fingerprint from the file’s contents and saves it. At download, it calculates the fingerprint again. If the two differ, the server stops the download and records the problem.
 
-**Where in the project** · `public/documents/upload.php` (hash_file), `public/documents/download.php` (comparison before readfile).
+**Where in the project** · `public/documents/upload.php` and `public/documents/download.php` (SHA-256 file fingerprint, `CHECKSUM_MISMATCH` log entry).
 
-**Presenter line** · “Approval answers who may download. The checksum answers a different question: do these bytes still match what we received?”
+**Presenter line** · “When Mycah uploads the memo, we save its digital fingerprint. Before Edcel downloads it, we check the fingerprint again. If it’s different, the file has changed, so we block the download and log what happened.”
 
-#### Consistent document records (SR-10)
+#### Keeping the file and its record together (SR-10)
 
-The upload handler wraps the database insert in a transaction, moves the file before commit and rolls back on failure. Foreign keys connect documents to real categories, uploaders and reviewers.
+SDMS saves the document record only after it has stored the file successfully. If the file move fails, it undoes the new record. The database also checks that the category and people named in the record exist.
 
 **Where in the project** · `public/documents/upload.php` (beginTransaction, commit, rollBack), `database/schema.sql` (documents foreign keys).
 
-**Presenter line** · “If the file move fails during upload, the database can roll back the new entry. Staff should not see a successful upload for a missing file.”
+**Presenter line** · “If Mycah’s file fails to save, we undo the new entry. She won’t see a memo listed as successfully uploaded when there’s no file to open.”
 
-#### Soft deletion and ownership checks (SR-10)
+#### Removing a document from circulation (SR-10)
 
-The delete handler verifies the form token and requires the owner or an admin. It marks the record deleted and records the time. The document policy then restricts deleted items to admins.
+The server checks that the person removing the file owns it or is an administrator. It marks the record as deleted and records the time. Only admins can access deleted items.
 
 **Where in the project** · `public/documents/delete.php`, `app/lib/rbac.php` (can_access_document).
 
-**Presenter line** · “Removing a memo takes it out of normal circulation while preserving its record for an administrator.”
+**Presenter line** · “When Mycah removes her memo, it disappears from the viewer’s directory. The administrator can still see the record.”
 
 #### Audit and document access logs (SR-8)
 
@@ -180,12 +180,12 @@ The system activity log records events such as approval and a denied admin-page 
 
 | Likely question | Answer grounded in this build |
 |---|---|
-| Which security requirements did the demo cover? | The live scenes show role-based access (SR-3), confidentiality (SR-4), and logging (SR-8). Slide 4 covers password hashing (SR-1), authentication (SR-2), parameterized SQL (SR-5), validation and CSRF protection (SR-6), sessions (SR-7), and account management (SR-9). Slide 5 also covers upload validation and file integrity (SR-10). |
-| Is the viewer’s empty search enough to prove confidentiality? | It demonstrates directory filtering. The separate download endpoint also checks the session and document policy before reading bytes. If asked for a live comparison, use the same known demo download link in the viewer window before and after approval during rehearsal or a fresh run. |
+| Which security requirements did the demo cover? | We showed who could release the memo, when Edcel could read it, and how the administrator could trace what happened. Those are examples of access control, confidentiality and accountability. |
+| Is the viewer’s empty search enough to prove confidentiality? | The empty search shows that the directory hides the draft. There’s a second check when Edcel asks for the file itself. Even with the download link, he can only get the memo after approval. |
 | Can the uploader download a rejected file? | A staff owner can view the record and the administrator’s rejection remarks. Only an administrator can download the rejected file. Pending files remain available to their owner and admins. |
-| What stops someone from guessing a password? | PHP checks the submitted password with `password_verify()`. After five recent failures for a username, further attempts for that username are throttled until the 15-minute window permits another attempt. |
-| What happens after deactivation? | The account cannot sign in. On a later protected request, the current-user lookup also requires an active account, so an existing session loses access. |
-| Are files encrypted? Are logs immutable? | The upload and download code uses private file storage, access checks and SHA-256 integrity verification. SHA-256 is a checksum. The app appends audit records and gives administrators a read-only log viewer. Database administrators have separate privileges. |
-| What does the app do with hostile form input? | PDO binds user-supplied values. The output helper escapes user text for HTML. State-changing forms carry a token tied to the session. Upload checks cover type and size. Each mechanism addresses a different risk. |
+| What stops someone from guessing a password? | We count failures for each username over the last 15 minutes. Once there are five, the system makes anyone trying that username wait. This slows repeated guesses. |
+| What happens after deactivation? | The account cannot sign in. If the person was already signed in, the system checks again the next time they open a protected page and refuses access. |
+| Does SDMS encrypt the uploaded file? Who can change the logs? | SDMS stores the file in a private folder and checks who can download it. The fingerprint detects changes. It doesn’t encrypt the file. Admins can read the activity log in SDMS. Someone with direct database privileges has a different level of access. |
+| What if someone types code into a title or the search box? | A title is displayed as text, even if it contains characters a browser normally uses for page instructions. In the search box, the database uses those words only as a search term. The person typing can’t use either field to give the system new instructions. |
 
 **Implementation references.** [Role and document policy](../app/lib/rbac.php), [authentication](../app/lib/auth.php), [sessions](../app/bootstrap.php), [form tokens](../app/lib/csrf.php), [upload validation](../app/lib/validate.php), [upload](../public/documents/upload.php), [download and checksum](../public/documents/download.php), [approval decisions](../public/admin/approvals.php), [log viewer](../public/admin/logs.php), [security requirements](01-REQUIREMENTS.md).
