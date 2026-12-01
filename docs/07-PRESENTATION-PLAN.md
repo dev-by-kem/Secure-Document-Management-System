@@ -1,108 +1,53 @@
-# 07 · Presentation Plan
+# SDMS presentation and live demo
 
-**Secure Document Management System — ITEC 85 (Information Security) Final Presentation**
+ITEC 85 · Cavite State University · 2 December 2026
 
-Target: ~15–20 minutes of slides + demo, then Q&A. The through-line for the professor: **every feature
-exists to satisfy the manual's 10 security requirements — and we can prove it live.**
+[Open the six-slide PowerPoint](SDMS-Presentation.pptx). Budget **15 minutes plus Q&A**. Use PowerPoint Presenter View for the speaking notes. Keep the projector on the browser after slide 6.
 
-> **In plain words:** this is our script for demo day — what goes on the slides, the exact order of the
-> live demonstration, and answers to the questions the professor is most likely to ask. Read it before
-> the rehearsal; bring it printed.
+## The story
 
----
+A campus office has prepared a lab schedule. A staff member can file it, an administrator decides when to release it, and a viewer wants a copy. Follow one memo throughout. The final speaker plays someone who has a viewer account and has received a link to the administrator’s review queue.
 
-## 1. Slide Outline
+## Part 1. PowerPoint first
 
-| # | Slide | Key content |
-|---|-------|-------------|
-| 1 | Title | Project name, course ITEC 85, CvSU-CEIT, all 7 members |
-| 2 | Problem & Objectives | Manual §A–§B: ordinary storage exposes files → centralized, secure platform |
-| 3 | Scope & Limitations | In scope (web app, 3 roles, approval, audit) / out of scope (email, cloud, mobile) |
-| 4 | System Architecture | High-level diagram (doc 02 §2); emphasize files outside web root + gated downloads |
-| 5 | Database Design | ERD (doc 03 §1); call out append-only audit tables |
-| 6 | User Roles & Access Policy | Permission matrix + the Pending/Approved/Rejected access table |
-| 7 | Security Requirements Mapping | SR-1…SR-10 table (README §Security Highlights) — the core slide |
-| 8 | Security Deep-Dive 1 | Password hashing + prepared statements (show 5-line code snippets) |
-| 9 | Security Deep-Dive 2 | RBAC deny-by-default + session hardening + CSRF/validation |
-| 10 | Live Demo | Script below |
-| 11 | Test Evidence | ST checklist results table; 2–3 screenshots (SQLi blocked, hash in DB, denied log) |
-| 12 | Challenges & Learnings | Honest short list (e.g., MIME validation, session fixation, teamwork) |
-| 13 | Conclusion & Future Work | Objectives met; future: email notifications, lockout, encryption at rest, HTTPS |
-| 14 | Thank You / Q&A | Repo link + docs |
-
----
-
-## 2. Live Demo — Role-Play Format (~8 minutes, seeded data)
-
-> **In plain words:** instead of one person clicking through everything, each member **plays their
-> system role live** — and one member plays an attacker. The audience sees the product work *and* see
-> it survive an attack. Casting is a proposal (doc 06 §1b) — swap freely, then rehearse once with all
-> actors before demo day.
-
-**The cast**
-
-| Actor | Plays | Shows the audience |
+| Clock | Slide and speaker | What to say or show |
 |---|---|---|
-| Kim | Narrator / drives the laptop | Keeps the story moving; says what each step proves |
-| Elijah | **Administrator** | Control: accounts, approvals, logs, reports (FR-19…FR-29) |
-| Mycah | **Staff member** | The daily workflow: upload → pending → approved (FR-6, FR-13) |
-| Edcel | **Viewer** | Least privilege: only approved documents are visible (SR-4) |
-| Denise | **The Hacker** | Attacks the system and loses — every attempt gets recorded (SR-8) |
-| Dyna | Database witness | phpMyAdmin: hashed passwords, audit rows (SR-1, SR-8) |
-| Sofia | Timekeeper + slides | Feeds the next slide; watches the clock |
+| 0:00–0:40 | 1. Secure Document Management System · Kim | “Suppose someone forwards you tomorrow’s lab schedule while it’s still a draft. You have the link. Should you be able to open it?” Give the room a moment to answer. |
+| 0:40–1:20 | 2. Who should see a draft lab schedule? · Kim | A staff member needs to file a draft without releasing it to students. Approval changes who can read it. PHP applies the access rules, MySQL holds the record, and the file sits outside the public folder. |
+| 1:20–2:20 | 3. What each account can do · Sofia | Walk through account and category management, submission and review, then search and download. Mention the staff upload history and admin reports here so the live demo can stay with the memo. |
+| 2:20–3:40 | 4. How SDMS checks a request · Denise | “Signing in tells SDMS who I am. Trying to approve a document raises a second question. Does my role allow that?” Explain the session, role and form checks in those terms. |
+| 3:40–5:00 | 5. How SDMS protects the file · Dyna | Describe the download decision. The server checks access, computes SHA-256 from the stored bytes and compares it to the value saved at upload. A mismatch stops delivery. Show how the audit trail answers who acted. |
+| 5:00–5:30 | 6. Who can open the memo now? · Kim | “Watch Edcel’s account. He’ll search twice. Between those searches, Elijah will make exactly one decision.” Sofia switches the projector to the admin browser. |
 
-**The script**
+## Part 2. Four live scenes
 
-1. **(Kim narrates · Elijah as admin)** Login → dashboard shows user and document counts (FR-19).
-2. **(Elijah)** Admin creates a staff account and a viewer account (FR-20…FR-21).
-3. **(Mycah as staff)** Uploads a PDF with title/category/description; category requires approval →
-   status **Pending** (FR-6, FR-13).
-4. **(Dyna) Security internals:** open phpMyAdmin → `users.password_hash` shows only `$2y$…`
-   hashes (SR-1, ST-13).
-5. **(Denise — Hacker segment, ~2 min, prepared payloads only):**
-   - login attempt `' OR 1=1 --` → normal failure, no bypass (SR-5, ST-01);
-   - as viewer, open `admin/users.php` by URL → 403 (SR-3, ST-02);
-   - request a stored file by a guessed URL → nothing serves it (SR-4, ST-03);
-   - upload a `.php` renamed to `.pdf` → rejected by validation (ST-12);
-   - document title `<script>alert(1)</script>` → renders as inert text (ST-07).
-   Denise *loses every time* — and says so. That is the point.
-6. **(Edcel as viewer)** The Pending document is **not** visible or downloadable (SR-4, ST-05).
-7. **(Elijah)** Admin approves the document (FR-25).
-8. **(Edcel)** Viewer now downloads it → the file arrives with its original name (FR-18).
-9. **(Elijah) The punchline:** admin opens the log viewer → the upload, **every hacker attempt**, and
-   the download are all recorded with user, IP, and timestamp (SR-8, ST-14).
-10. **(Dyna)** Reports → generate and print a document report (FR-29).
+| Clock | Presenter and actions | What the room should see | Handoff |
+|---|---|---|---|
+| 5:30–7:00 | **Admin · Elijah.** Open the admin dashboard. In User Account Management point out the two demo accounts and their roles. Open Categories and find **Project Documents**. | The category requires admin approval. Leave the admin window ready at Approval Queue. | “Mycah can submit this memo. It’s my job to decide when Edcel can read it.” |
+| 7:00–9:00 | **Staff · Mycah.** In the staff window, open Upload. Enter the agreed title, select **Project Documents (Requires Admin Approval)**, choose the prepared file and submit. Open My Upload History. | The new row shows the exact title and **Pending**. Pause on that row long enough for the audience to read it. | “I can see my submission. Edcel, can you find it?” |
+| 9:00–12:00 | **Viewer · Edcel.** Search the exact title in the Institutional Document Directory with the other filters cleared. Pause. Elijah briefly takes the screen, refreshes Approval Queue, finds that title, selects **Approve** and confirms. Edcel reruns the identical search, opens the entry and downloads it. | First search has no matching memo. The second shows **Approved**. Open the downloaded file or show its original filename in the browser’s download list. | “I can read the schedule now. Could I also open the page that approved it?” |
+| 12:00–13:30 | **Hacker character · Denise.** Stay in the viewer’s signed-in browser. Open the saved link to the demo administrator’s Approval Queue. | The server returns **403 Forbidden**. Holding a valid account and the exact page link still leaves the review queue restricted to admins. | “The server refused my request. Dyna, could the administrator see what just happened?” |
+| 13:30–15:00 | **Evidence and close · Dyna, Elijah and Kim.** Elijah opens the admin logs while Dyna narrates. Under **System Activity Logs**, show the recent upload, approval, download and page denial. Switch to **Document Access & Gate Logs** and identify the viewer’s granted download. | The actor and time distinguish the admin approval from the viewer’s download and denied admin-page request. The page denial belongs in System Activity Logs. The document download appears in both views. | Kim closes while the evidence is visible. “The staff member submitted the memo. The administrator released it. The viewer could read it, and we can show who tried to go further.” Invite questions. |
 
-> ⚠️ The Hacker uses **pre-prepared payloads rehearsed in advance** — nothing improvised live.
-> If live probing is skipped for time, slides 8–11 carry the same evidence as screenshots.
+## Prepare the demo laptop
 
-Fallback: pre-recorded screen capture of the same steps, in case the demo laptop misbehaves.
+- Use a small real file with harmless content. A one-line text file named `Lab-Schedule.txt` works. Include a recognizable line such as “Robotics lab, Thursday at 2 PM.” If needed, the repository also includes a valid [text upload fixture](../tests/fixtures/sample.txt).
+- Give the document a unique **title** for each run, for example **Lab Schedule – Blue Room – Final Demo**. The directory searches the database title and description. The download keeps the original filename.
+- Confirm the selected category displays **Requires Admin Approval** on the upload form. The seed enables this for Project Documents and Research Papers. A deployed administrator can change either setting.
+- Sign in to three separate browser profiles or browsers and label the windows Admin, Staff and Viewer. Ordinary tabs in one profile share the session. Denise reuses the Viewer window. Save the Approval Queue link from the demo admin window ahead of time.
+- Run one rehearsal on the presentation machine. Use a different document title for the actual talk. Confirm the pending search, approved download, 403 page and audit entries. Capture these four screens as an offline fallback. Use the slideshow and those captures if the web server goes down.
+- If the session expires, sign back into the same role and repeat the last search. If the file appears immediately, check the category rule and repeat with a fresh title. If time is cut, skip the dashboard tour and staff history. Keep both viewer searches and the audit close.
 
----
+## Answers for the panel
 
-## 3. Q&A Preparation (likely professor questions)
+| Likely question | Answer grounded in this build |
+|---|---|
+| Which security requirements did the demo cover? | The live scenes show role-based access (SR-3), confidentiality (SR-4), and logging (SR-8). Slide 4 covers password hashing (SR-1), authentication (SR-2), parameterized SQL (SR-5), validation and CSRF protection (SR-6), sessions (SR-7), and account management (SR-9). Slide 5 also covers upload validation and file integrity (SR-10). |
+| Is the viewer’s empty search enough to prove confidentiality? | It demonstrates directory filtering. The separate download endpoint also checks the session and document policy before reading bytes. If asked for a live comparison, use the same known demo download link in the viewer window before and after approval during rehearsal or a fresh run. |
+| Can the uploader download a rejected file? | A staff owner can view the record and the administrator’s rejection remarks. Only an administrator can download the rejected file. Pending files remain available to their owner and admins. |
+| What stops someone from guessing a password? | PHP checks the submitted password with `password_verify()`. After five recent failures for a username, further attempts for that username are throttled until the 15-minute window permits another attempt. |
+| What happens after deactivation? | The account cannot sign in. On a later protected request, the current-user lookup also requires an active account, so an existing session loses access. |
+| Are files encrypted? Are logs immutable? | The upload and download code uses private file storage, access checks and SHA-256 integrity verification. SHA-256 is a checksum. The app appends audit records and gives administrators a read-only log viewer. Database administrators have separate privileges. |
+| What does the app do with hostile form input? | PDO binds user-supplied values. The output helper escapes user text for HTML. State-changing forms carry a token tied to the session. Upload checks cover type and size. Each mechanism addresses a different risk. |
 
-| Likely question | Our answer |
-|-----------------|------------|
-| Why bcrypt/`password_hash()` instead of MD5/SHA1? | MD5/SHA1 are fast → brute-forceable; `PASSWORD_DEFAULT` uses bcrypt/argon2 with per-password salt and tunable cost |
-| How exactly is SQL injection prevented? | 100% PDO prepared statements — user input is always a bound parameter, never concatenated; demo ST-01 |
-| What if someone steals a session cookie? | HttpOnly blocks JS theft; `session_regenerate_id(true)` on login defeats fixation; idle timeout limits the window; SameSite=Lax limits cross-site replay |
-| How is confidentiality enforced for files? | Files live outside the web root; the only access path is `download.php`, which checks session → role → document status policy, then streams and logs |
-| How do you ensure data integrity? | FK constraints, transactions, SHA-256 checksums per file, soft delete, confirmation dialogs, append-only audit logs |
-| How do you know who did what? | `activity_logs` + `document_access_logs` (including denied attempts) with user, action, IP, timestamp — demo step 8 |
-| What happens when an account is deactivated? | Login check filters `status='active'`, so access ends instantly; admin can reactivate |
-| Can a staff member approve their own document? | No — approval pages are `require_role(['admin'])` and the policy check is centralized in `lib/rbac.php` |
-
----
-
-## 4. Presentation Logistics
-
-- **Speaker split (suggested):** intro + architecture (Kim), roles + demo navigation (Kim/Mycah), security deep-dive (Denise), database + reports (Dyna), conclusion (Elijah, Edcel, Sofia) — and everyone acts their demo role (§2).
-- **Checklist before the session:**
-  - [ ] Fresh seed data, demo accounts for all 3 roles
-  - [ ] Role-play rehearsed once with all actors; hacker payloads prepared and tested (§2)
-  - [ ] XAMPP Apache + MySQL running; browser tabs pre-opened (app, phpMyAdmin, logs)
-  - [ ] Slides exported to PDF on laptop **and** USB/email/cloud backup
-  - [ ] Backup laptop with the same setup; recorded demo as final fallback
-  - [ ] Security-test screenshots ready in slide 11 in case live probing is skipped
-- **Timing target:** slides ≤ 10 min, demo ≤ 8 min, leaving ~5+ min for Q&A.
+**Implementation references.** [Role and document policy](../app/lib/rbac.php), [authentication](../app/lib/auth.php), [sessions](../app/bootstrap.php), [form tokens](../app/lib/csrf.php), [upload validation](../app/lib/validate.php), [upload](../public/documents/upload.php), [download and checksum](../public/documents/download.php), [approval decisions](../public/admin/approvals.php), [log viewer](../public/admin/logs.php), [security requirements](01-REQUIREMENTS.md).
