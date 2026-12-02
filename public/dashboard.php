@@ -41,6 +41,26 @@ if ($u['role_name'] === 'staff' && ($counts['pending'] > 0 || $counts['rejected'
 $pageTitle = 'Dashboard';
 require BASE_PATH . '/app/includes/header.php';
 ?>
+<?php if ($u['role_name'] === 'viewer'): ?>
+<div class="page-head">
+  <div>
+    <h1>Welcome, <?= e($u['full_name']) ?></h1>
+    <p class="page-sub">Find and download approved university documents.</p>
+  </div>
+</div>
+
+<search class="card shadow-sm card--accent-brand">
+  <form method="get" action="<?= e(url('documents/index.php')) ?>" class="card-body">
+    <input type="hidden" name="status" value="approved">
+    <label for="viewer-search" class="form-label fw-semibold">Search approved documents</label>
+    <div class="input-group">
+      <input type="search" id="viewer-search" name="q" class="form-control" placeholder="Title or description">
+      <button type="submit" class="btn btn-primary">Search</button>
+    </div>
+    <a class="d-inline-block mt-3" href="<?= e(url('documents/index.php?status=approved')) ?>">Browse all approved documents</a>
+  </form>
+</search>
+<?php else: ?>
 <div class="page-head">
   <div>
     <h1>Welcome, <?= e($u['full_name']) ?></h1>
@@ -104,13 +124,6 @@ require BASE_PATH . '/app/includes/header.php';
     </a>
   </div>
 </div>
-
-<?php if ($u['role_name'] !== 'staff'): ?>
-  <div class="alert alert-info d-flex align-items-center gap-3 mb-4 shadow-sm" role="alert">
-    <i class="bi bi-info-circle-fill fs-5 text-primary" aria-hidden="true"></i>
-    <div>You are signed in as a <strong>Viewer</strong>. You can browse, search, and download all officially approved documents. File submissions are authorized for staff and faculty accounts.</div>
-  </div>
-<?php endif; ?>
 
 <?php if ($attentionDocs !== []): ?>
   <div class="card mb-4 shadow-sm card--accent-gold">
@@ -241,4 +254,5 @@ require BASE_PATH . '/app/includes/header.php';
     </table>
   </div>
 </div>
+<?php endif; ?>
 <?php require BASE_PATH . '/app/includes/footer.php'; ?>
